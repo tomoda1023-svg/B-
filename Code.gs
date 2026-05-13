@@ -1,5 +1,5 @@
 // ============================================================
-//  就労継続支援B型 管理システム v3.0 (Modified)
+//  就労継続支援B型 管理システム v3.0 (Modified & Final)
 // ============================================================
 
 var HEADERS = {
@@ -22,6 +22,9 @@ function getSheet(name){return getSS().getSheetByName(name);}
 
 function doGet(){return HtmlService.createHtmlOutputFromFile('Index').setTitle('就労継続支援B型 管理システム').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL).addMetaTag('viewport','width=device-width, initial-scale=1');}
 
+/**
+ * 初期化関数：GitHubからコピーした際、最初に一度だけ実行してください
+ */
 function initSheets(){
   var ss=SpreadsheetApp.getActiveSpreadsheet();
   PropertiesService.getScriptProperties().setProperty('SHEET_ID',ss.getId());
@@ -60,12 +63,10 @@ function sheetToArray(sheetName){
       var val = (j<data[i].length&&data[i][j]!==undefined) ? data[i][j] : '';
       if(val instanceof Date) {
         if(val.getFullYear() <= 1900) {
-          // Time formatting HH:mm
           var hh = String(val.getHours()).padStart(2, '0');
           var mm = String(val.getMinutes()).padStart(2, '0');
           val = hh + ':' + mm;
         } else {
-          // Date formatting YYYY-MM-DD
           var yyyy = val.getFullYear();
           var mm = String(val.getMonth() + 1).padStart(2, '0');
           var dd = String(val.getDate()).padStart(2, '0');
@@ -87,46 +88,34 @@ function addRow(sn,obj){var s=getSheet(sn);if(!s)throw new Error('シート「'+
 function updateRow(sn,obj){var s=getSheet(sn);if(!s)return null;var rn=findRowById(sn,obj.id);if(rn<0)return null;var h=HEADERS[sn];var r=[];for(var i=0;i<h.length;i++)r.push(obj[h[i]]!==undefined?obj[h[i]]:'');s.getRange(rn,1,1,r.length).setValues([r]);return obj;}
 function deleteRow(sn,id){var s=getSheet(sn);if(!s)return false;var rn=findRowById(sn,id);if(rn<0)return false;s.deleteRow(rn);return true;}
 
-// 利用者
+// 各種API
 function getUsers(){return sheetToArray('利用者');}
 function addUser(d){d.id='u'+new Date().getTime();return addRow('利用者',d);}
 function updateUser(d){return updateRow('利用者',d);}
 function deleteUser(id){return deleteRow('利用者',id);}
-
-// スタッフ
 function getStaff(){return sheetToArray('スタッフ');}
 function addStaff(d){d.id='s'+new Date().getTime();return addRow('スタッフ',d);}
 function updateStaff(d){return updateRow('スタッフ',d);}
 function deleteStaff(id){return deleteRow('スタッフ',id);}
-
-// 出欠
 function getAttendance(ym){var a=sheetToArray('出欠');if(!ym)return a;var r=[];for(var i=0;i<a.length;i++){if(String(a[i].date).indexOf(ym)===0)r.push(a[i]);}return r;}
 function getAttendanceByDate(d){var a=sheetToArray('出欠');var r=[];for(var i=0;i<a.length;i++){if(String(a[i].date)===String(d))r.push(a[i]);}return r;}
 function addAttendance(d){d.id='a'+new Date().getTime()+Math.random().toString(36).substr(2,5);return addRow('出欠',d);}
 function updateAttendance(d){return updateRow('出欠',d);}
 function upsertAttendance(d){var a=sheetToArray('出欠');var ex=null;for(var i=0;i<a.length;i++){if(String(a[i].userId)===String(d.userId)&&String(a[i].date)===String(d.date)){ex=a[i];break;}}if(ex){d.id=ex.id;return updateRow('出欠',d);}else{return addAttendance(d);}}
 function bulkAddAttendance(recs){var r=[];for(var i=0;i<recs.length;i++)r.push(upsertAttendance(recs[i]));return r;}
-
-// 日報
 function getDailyByDate(d){var a=sheetToArray('日報');var r=[];for(var i=0;i<a.length;i++){if(String(a[i].date)===String(d))r.push(a[i]);}return r;}
 function addDailyReport(d){d.id='d'+new Date().getTime()+Math.random().toString(36).substr(2,5);return addRow('日報',d);}
 function updateDailyReport(d){return updateRow('日報',d);}
-
-// 送迎
 function getTransportByDate(d){var a=sheetToArray('送迎');var r=[];for(var i=0;i<a.length;i++){if(String(a[i].date)===String(d))r.push(a[i]);}return r;}
 function addTransport(d){d.id='t'+new Date().getTime()+Math.random().toString(36).substr(2,5);return addRow('送迎',d);}
 function updateTransport(d){return updateRow('送迎',d);}
-
-// 作業種別
 function getWorkTypes(){return sheetToArray('作業種別');}
 function addWorkType(d){d.id='w'+new Date().getTime();return addRow('作業種別',d);}
 function updateWorkType(d){return updateRow('作業種別',d);}
 function deleteWorkType(id){return deleteRow('作業種別',id);}
-
-// 設定
 function getSettings(){var rows=sheetToArray('設定');var obj={};for(var i=0;i<rows.length;i++)obj[rows[i].key]=rows[i].value;return obj;}
 function updateSetting(k,v){var s=getSheet('設定');if(!s)return false;var lr=s.getLastRow();if(lr>1){var d=s.getRange(2,1,lr-1,2).getValues();for(var i=0;i<d.length;i++){if(String(d[i][0])===String(k)){s.getRange(i+2,2).setValue(v);return true;}}}s.appendRow([k,v]);return true;}
 
-// CSV
+// CSV出力
 function getWageCSV(ym){var us=getUsers(),att=getAttendance(ym),wts=getWorkTypes();var csv='氏名,出勤日数,総作業時間(h),工賃合計(円)\n';for(var u=0;u<us.length;u++){var user=us[u];var recs=[];for(var a=0;a<att.length;a++){if(String(att[a].userId)===String(user.id)&&(att[a].status==='出席'||att[a].status==='遅刻'||att[a].status==='早退'))recs.push(att[a]);}if(recs.length===0)continue;var tH=0,tW=0;for(var r=0;r<recs.length;r++){var h=calcHours(recs[r].startTime,recs[r].endTime,Number(recs[r].breakMin)||0);var wt=null;for(var w=0;w<wts.length;w++){if(String(wts[w].id)===String(recs[r].workTypeId)){wt=wts[w];break;}}tH+=h;tW+=h*(wt?Number(wt.rate):0);}csv+=user.name+','+recs.length+','+tH.toFixed(1)+','+Math.round(tW)+'\n';}return csv;}
 function calcHours(s,e,b){if(!s||!e)return 0;var sp=String(s).split(':'),ep=String(e).split(':');return Math.max(0,(Number(ep[0])*60+Number(ep[1])-Number(sp[0])*60-Number(sp[1])-(b||0))/60);}
